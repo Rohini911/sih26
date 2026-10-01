@@ -7,7 +7,7 @@ from ..models.organization import Organization
 from ..models.user import User
 import json
 from typing import List, Optional
-from ..schemas.auth import LoginRequest, TokenResponse, UserResponse, CreateUserRequest
+from ..schemas.auth import LoginRequest, TokenResponse, UserResponse, CreateUserRequest, UpdateProfileRequest
 from ..dependencies import get_current_user
 from ..config import settings
 
@@ -25,11 +25,11 @@ PRESET_ORGS = [
 # Predefined Admin and Normal User accounts
 PRESET_USERS = [
     # Administrator accounts (Full privileges, audit, lock, static data reset)
-    {"org_id": "id001", "email": "admin1@gmail.com", "pass": "Admin1@123", "officer": "Chief HSE Administrator", "role": "ADMINISTRATOR"},
-    {"org_id": "id002", "email": "admin2@gmail.com", "pass": "Admin2@123", "officer": "HSE Lead Officer 02", "role": "ADMINISTRATOR"},
-    {"org_id": "id003", "email": "admin3@gmail.com", "pass": "Admin3@123", "officer": "HSE Lead Officer 03", "role": "ADMINISTRATOR"},
-    {"org_id": "id004", "email": "admin4@gmail.com", "pass": "Admin4@123", "officer": "HSE Lead Officer 04", "role": "ADMINISTRATOR"},
-    {"org_id": "id005", "email": "admin5@gmail.com", "pass": "Admin5@123", "officer": "HSE Lead Officer 05", "role": "ADMINISTRATOR"},
+    {"org_id": "id001", "email": "admin1@gmail.com", "pass": "Admin1@123", "officer": "Chief HSE Administrator", "role": "ADMINISTRATOR", "phone": "+91-9876543210"},
+    {"org_id": "id002", "email": "admin2@gmail.com", "pass": "Admin2@123", "officer": "HSE Lead Officer 02", "role": "ADMINISTRATOR", "phone": "+91-9876543211"},
+    {"org_id": "id003", "email": "admin3@gmail.com", "pass": "Admin3@123", "officer": "HSE Lead Officer 03", "role": "ADMINISTRATOR", "phone": "+91-9876543212"},
+    {"org_id": "id004", "email": "admin4@gmail.com", "pass": "Admin4@123", "officer": "HSE Lead Officer 04", "role": "ADMINISTRATOR", "phone": "+91-9876543213"},
+    {"org_id": "id005", "email": "admin5@gmail.com", "pass": "Admin5@123", "officer": "HSE Lead Officer 05", "role": "ADMINISTRATOR", "phone": "+91-9876543214"},
 
     # Normal User accounts (Field safety operators, incident reporting, view telemetry)
     {"org_id": "id001", "email": "user1@gmail.com", "pass": "User1@123", "officer": "Field Safety Operator", "role": "NORMAL_USER"},
@@ -60,7 +60,8 @@ def ensure_initial_seed(db: Session):
                 email=u_info["email"],
                 password=u_info["pass"],
                 full_name=u_info["officer"],
-                role=u_info["role"]
+                role=u_info["role"],
+                phone_number=u_info.get("phone")
             )
             db.add(user)
             db.commit()
@@ -70,6 +71,8 @@ def ensure_initial_seed(db: Session):
             user.role = u_info["role"]
             user.full_name = u_info["officer"]
             user.organization_id = u_info["org_id"]
+            if not user.phone_number and u_info.get("phone"):
+                user.phone_number = u_info["phone"]
             db.commit()
 
 def calculate_role_info(role: str, email: str, custom_permissions_str: Optional[str] = None):
@@ -144,6 +147,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
             email=user.email,
             full_name=user.full_name,
             role=user.role,
+            phone_number=user.phone_number,
             is_admin=is_admin,
             role_name=role_name,
             permissions=permissions,
@@ -160,6 +164,36 @@ def get_profile(current_user: User = Depends(get_current_user)):
         email=current_user.email,
         full_name=current_user.full_name,
         role=current_user.role,
+        phone_number=current_user.phone_number,
+        is_admin=is_admin,
+        role_name=role_name,
+        permissions=permissions,
+        organization_name=current_user.organization.name if current_user.organization else None
+    )
+
+@router.put("/me", response_model=UserResponse)
+@router.patch("/me", response_model=UserResponse)
+def update_profile(
+    payload: UpdateProfileRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Allows authenticated user (particularly Admin) to update their display name and emergency alert phone number."""
+    if payload.full_name is not None and payload.full_name.strip():
+        current_user.full_name = payload.full_name.strip()
+    if payload.phone_number is not None:
+        current_user.phone_number = payload.phone_number.strip() or None
+    db.commit()
+    db.refresh(current_user)
+
+    is_admin, role_name, permissions = calculate_role_info(current_user.role, current_user.email, getattr(current_user, "permissions", None))
+    return UserResponse(
+        id=current_user.id,
+        organization_id=current_user.organization_id,
+        email=current_user.email,
+        full_name=current_user.full_name,
+        role=current_user.role,
+        phone_number=current_user.phone_number,
         is_admin=is_admin,
         role_name=role_name,
         permissions=permissions,
@@ -180,6 +214,7 @@ def list_users(db: Session = Depends(get_db)):
             email=u.email,
             full_name=u.full_name,
             role=u.role,
+            phone_number=u.phone_number,
             is_admin=is_admin,
             role_name=role_name,
             permissions=permissions,
@@ -216,12 +251,16 @@ def create_or_update_user(payload: CreateUserRequest, db: Session = Depends(get_
 
     # Check if user already exists
     user = db.query(User).filter(User.email == clean_email).first()
+    clean_phone = payload.phone_number.strip() if payload.phone_number and payload.phone_number.strip() else None
+
     if user:
         user.full_name = clean_name
         user.password = clean_pass
         user.role = clean_role
         user.organization_id = clean_org
         user.permissions = perms_str
+        if clean_phone is not None:
+            user.phone_number = clean_phone
         db.commit()
         db.refresh(user)
     else:
@@ -231,6 +270,7 @@ def create_or_update_user(payload: CreateUserRequest, db: Session = Depends(get_
             password=clean_pass,
             full_name=clean_name,
             role=clean_role,
+            phone_number=clean_phone,
             permissions=perms_str
         )
         db.add(user)
@@ -245,6 +285,7 @@ def create_or_update_user(payload: CreateUserRequest, db: Session = Depends(get_
         email=user.email,
         full_name=user.full_name,
         role=user.role,
+        phone_number=user.phone_number,
         is_admin=is_admin,
         role_name=role_name,
         permissions=permissions,

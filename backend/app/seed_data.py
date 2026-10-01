@@ -8,6 +8,18 @@ from .models.feedback import Feedback
 from .ai_services.ai_service import analyze_safety_report
 from .routers.auth import ensure_initial_seed
 
+def ensure_schema_migrations(db: Session):
+    """Ensures new columns like phone_number exist in existing SQLite databases without requiring table re-creation."""
+    try:
+        from sqlalchemy import text
+        res = db.execute(text("PRAGMA table_info(users)"))
+        cols = [r[1] for r in res.fetchall()]
+        if cols and "phone_number" not in cols:
+            db.execute(text("ALTER TABLE users ADD COLUMN phone_number VARCHAR(30)"))
+            db.commit()
+    except Exception:
+        db.rollback()
+
 def seed_sample_data():
     """
     Initializes database schema and ensures preset organizations and authentication
@@ -17,8 +29,11 @@ def seed_sample_data():
     try:
         # 1. Create tables
         Base.metadata.create_all(bind=engine)
+
+        # 2. Run incremental migrations for SQLite
+        ensure_schema_migrations(db)
         
-        # 2. Seed default 5 orgs and users so authentication is always available
+        # 3. Seed default 5 orgs and users so authentication is always available
         ensure_initial_seed(db)
     finally:
         db.close()

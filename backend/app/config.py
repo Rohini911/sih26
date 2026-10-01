@@ -9,4 +9,13 @@ class Settings(BaseModel):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24
 
+    # High SIF Admin Alert & SMS Service Configuration
+    ALERT_ON_HIGH_SIF: bool = os.getenv("ALERT_ON_HIGH_SIF", "true").lower() in ("true", "1", "yes")
+    SMS_PROVIDER: str = os.getenv("SMS_PROVIDER", "mock") # "mock" | "console" | "twilio"
+    SMS_ENABLED: bool = os.getenv("SMS_ENABLED", "false").lower() in ("true", "1", "yes")
+    TWILIO_ACCOUNT_SID: str = os.getenv("TWILIO_ACCOUNT_SID", "")
+    TWILIO_AUTH_TOKEN: str = os.getenv("TWILIO_AUTH_TOKEN", "")
+    TWILIO_FROM_NUMBER: str = os.getenv("TWILIO_FROM_NUMBER", "")
+    ADMIN_ALERT_PHONE_FALLBACK: str = os.getenv("ADMIN_ALERT_PHONE_FALLBACK", "")
+
 settings = Settings()

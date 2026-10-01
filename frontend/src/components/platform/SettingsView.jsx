@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { 
   Settings, 
   User, 
+  Phone,
   Lock, 
   Camera, 
   UploadCloud, 
@@ -53,6 +54,7 @@ export default function SettingsView({ onNavigate }) {
 
   // Profile States
   const [fullName, setFullName] = useState(user?.full_name || '');
+  const [phoneNumber, setPhoneNumber] = useState(user?.phone_number || '');
   const [avatarPreview, setAvatarPreview] = useState(user?.avatar || null);
   const [profileSuccess, setProfileSuccess] = useState(false);
   const [profileError, setProfileError] = useState('');
@@ -62,6 +64,9 @@ export default function SettingsView({ onNavigate }) {
   useEffect(() => {
     if (user?.full_name && !fullName) {
       setFullName(user.full_name);
+    }
+    if (user?.phone_number !== undefined && !phoneNumber) {
+      setPhoneNumber(user.phone_number || '');
     }
     if (user?.avatar && !avatarPreview) {
       setAvatarPreview(user.avatar);
@@ -74,6 +79,7 @@ export default function SettingsView({ onNavigate }) {
   const [newUserName, setNewUserName] = useState('');
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserPassword, setNewUserPassword] = useState('');
+  const [newUserPhone, setNewUserPhone] = useState('');
   const [newUserOrgId, setNewUserOrgId] = useState(user?.organization_id || 'id001');
   const [newUserRole, setNewUserRole] = useState('NORMAL_USER');
   const [newUserPermissions, setNewUserPermissions] = useState([
@@ -188,6 +194,7 @@ export default function SettingsView({ onNavigate }) {
         full_name: cleanName,
         email: cleanEmail,
         password: cleanPassword,
+        phone_number: newUserPhone.trim() || undefined,
         organization_id: cleanOrg,
         role: newUserRole,
         permissions: newUserPermissions
@@ -201,6 +208,7 @@ export default function SettingsView({ onNavigate }) {
       setNewUserName('');
       setNewUserEmail('');
       setNewUserPassword('');
+      setNewUserPhone('');
       setNewUserRole('NORMAL_USER');
       setNewUserPermissions([
         'VIEW_DASHBOARD', 
@@ -291,8 +299,8 @@ export default function SettingsView({ onNavigate }) {
     setTimeout(() => setProfileSuccess(false), 3500);
   };
 
-  // Handle Save Profile Name
-  const handleSaveProfile = (e) => {
+  // Handle Save Profile Name & Admin Phone Number
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
     setProfileError('');
 
@@ -301,11 +309,24 @@ export default function SettingsView({ onNavigate }) {
       return;
     }
 
-    if (updateUser) {
-      updateUser({ full_name: fullName.trim(), avatar: avatarPreview });
+    try {
+      await api.updateProfile({
+        full_name: fullName.trim(),
+        phone_number: phoneNumber.trim() || null
+      });
+
+      if (updateUser) {
+        updateUser({
+          full_name: fullName.trim(),
+          phone_number: phoneNumber.trim() || null,
+          avatar: avatarPreview
+        });
+      }
+      setProfileSuccess(true);
+      setTimeout(() => setProfileSuccess(false), 3500);
+    } catch (err) {
+      setProfileError(err.message || 'Failed to update profile settings.');
     }
-    setProfileSuccess(true);
-    setTimeout(() => setProfileSuccess(false), 3500);
   };
 
   // Avatar Initials
@@ -472,6 +493,34 @@ export default function SettingsView({ onNavigate }) {
               />
               <p className="text-[11px] text-slate-500">
                 This name is reflected in real time across the application header, sidebar, and incident review approvals.
+              </p>
+            </div>
+
+            {/* Admin Phone Number Input */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label htmlFor="user-phone-number" className="block text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-[#FF5A36]" />
+                  <span>Admin Alert Phone Number</span>
+                </label>
+                {isAdmin && (
+                  <span className="text-[10px] text-amber-800 font-mono font-bold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
+                    High SIF SMS Destination
+                  </span>
+                )}
+              </div>
+              <input
+                id="user-phone-number"
+                type="tel"
+                value={phoneNumber}
+                onChange={(e) => setPhoneNumber(e.target.value)}
+                placeholder="e.g. +91-9876543210"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE6E1] bg-white text-slate-900 text-sm font-medium font-mono focus:outline-none focus:ring-2 focus:ring-[#FF5A36]/20 focus:border-[#FF5A36] transition-all"
+              />
+              <p className="text-[11px] text-slate-500">
+                {isAdmin 
+                  ? "Configured Admin phone number for automated SMS notifications dispatched when AI analysis detects confirmed HIGH SIF potential."
+                  : "Contact phone number for shift communications and safety notifications."}
               </p>
             </div>
 
@@ -665,8 +714,8 @@ export default function SettingsView({ onNavigate }) {
               </div>
             )}
 
-            {/* Input Row 1: Name, Email, Password */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Input Row 1: Name, Email, Password, Phone */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               
               {/* Full Name */}
               <div className="space-y-1.5">
@@ -732,6 +781,25 @@ export default function SettingsView({ onNavigate }) {
                   >
                     {showNewUserPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
+                </div>
+              </div>
+
+              {/* Phone Number */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  Mobile / SMS Alert Number
+                </label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                    <Phone className="w-4 h-4" />
+                  </div>
+                  <input
+                    type="tel"
+                    value={newUserPhone}
+                    onChange={(e) => setNewUserPhone(e.target.value)}
+                    placeholder="e.g. +91-9876543210"
+                    className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-[#EAE6E1] bg-white text-slate-900 text-xs font-medium font-mono focus:outline-none focus:ring-2 focus:ring-[#FF5A36]/20 focus:border-[#FF5A36] transition-all"
+                  />
                 </div>
               </div>
 
@@ -934,6 +1002,12 @@ export default function SettingsView({ onNavigate }) {
                             <div className="text-[11px] font-mono text-slate-500 truncate">
                               {u.email}
                             </div>
+                            {u.phone_number && (
+                              <div className="text-[10px] font-mono text-slate-500 flex items-center gap-1 mt-0.5">
+                                <Phone className="w-2.5 h-2.5 text-[#FF5A36]" />
+                                <span>{u.phone_number}</span>
+                              </div>
+                            )}
                           </div>
                         </div>
 

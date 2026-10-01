@@ -106,6 +106,15 @@ def execute_ai_analysis(db: Session, report: SafetyReport) -> AIAnalysis:
         report.analysis_status = AnalysisStatusEnum.COMPLETED.value
         db.commit()
         db.refresh(analysis)
+
+        # Trigger emergency notification to Admin phone number if confirmed HIGH SIF
+        try:
+            from .alert_service import trigger_high_sif_alert
+            trigger_high_sif_alert(db, report, raw_result)
+        except Exception as alert_err:
+            import logging
+            logging.getLogger("analysis_service").warning(f"High SIF notification dispatch failed: {alert_err}")
+
         return analysis
 
     except Exception as e:

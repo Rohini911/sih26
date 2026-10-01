@@ -11,8 +11,13 @@ class CreateUserRequest(BaseModel):
     email: str
     password: str
     full_name: str
+    phone_number: Optional[str] = None
     role: Optional[str] = "NORMAL_USER"
     permissions: Optional[List[str]] = None
+
+class UpdateProfileRequest(BaseModel):
+    full_name: Optional[str] = None
+    phone_number: Optional[str] = None
 
 class UserResponse(BaseModel):
     id: int
@@ -20,6 +25,7 @@ class UserResponse(BaseModel):
     email: str
     full_name: str
     role: str
+    phone_number: Optional[str] = None
     organization_name: Optional[str] = None
     is_admin: bool = False
     role_name: str = "Normal User"

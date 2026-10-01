@@ -144,6 +144,22 @@ export const api = {
     }
   },
 
+  updateProfile: async (profileData) => {
+    try {
+      const res = await fetch(`${API_BASE}/auth/me`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(profileData)
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (err) {
+      console.warn('Backend update profile failed, updating local state:', err);
+    }
+    return profileData;
+  },
+
   createUser: async (userData) => {
     // 1. Try Backend API
     let backendUser = null;
